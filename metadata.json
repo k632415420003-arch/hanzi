@@ -1,0 +1,6 @@
+{
+  "name": "HANZI LAB",
+  "description": "Ứng dụng học, ghi nhớ và luyện viết chữ Hán giản thể tối giản dành cho máy tính bảng.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

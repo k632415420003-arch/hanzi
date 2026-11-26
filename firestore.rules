@@ -1,0 +1,194 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all other paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isDefaultWorkspace(workspaceId) {
+      return workspaceId == 'default';
+    }
+
+    function workspaceExists(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidSharedWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'reviewSessionCount', 'showPinyinDefault', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'reviewSessionCount', 'showPinyinDefault', 'createdAt', 'updatedAt'])
+        && data.workspaceId is string && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.reviewSessionCount is int && data.reviewSessionCount >= 0 && data.reviewSessionCount <= 1000000
+        && data.showPinyinDefault is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExampleItem(item) {
+      return item is map
+        && item.keys().hasAll(['word', 'pinyin', 'meaning'])
+        && item.keys().hasOnly(['word', 'pinyin', 'meaning'])
+        && item.word is string && item.word.size() >= 1 && item.word.size() <= 40
+        && item.pinyin is string && item.pinyin.size() >= 1 && item.pinyin.size() <= 120
+        && item.meaning is string && item.meaning.size() >= 1 && item.meaning.size() <= 160;
+    }
+
+    function isValidExamplesList(list) {
+      return list is list
+        && list.size() <= 3
+        && (list.size() < 1 || isValidExampleItem(list[0]))
+        && (list.size() < 2 || isValidExampleItem(list[1]))
+        && (list.size() < 3 || isValidExampleItem(list[2]));
+    }
+
+    function isValidHanziCharacter(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'character', 'pinyin', 'meaning', 'radical',
+          'structure', 'componentExplanation', 'mnemonic', 'examples',
+          'mastered', 'lastReviewSession', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'character', 'pinyin', 'meaning', 'radical',
+          'structure', 'componentExplanation', 'mnemonic', 'examples',
+          'mastered', 'lastReviewSession', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId is string && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.character is string && data.character.size() >= 1 && data.character.size() <= 20
+        && data.pinyin is string && data.pinyin.size() >= 1 && data.pinyin.size() <= 120
+        && data.meaning is string && data.meaning.size() >= 1 && data.meaning.size() <= 240
+        && data.radical is string && data.radical.size() <= 120
+        && data.structure is string && data.structure.size() <= 120
+        && data.componentExplanation is string && data.componentExplanation.size() <= 1000
+        && data.mnemonic is string && data.mnemonic.size() <= 1000
+        && isValidExamplesList(data.examples)
+        && data.mastered is bool
+        && data.lastReviewSession is int && data.lastReviewSession >= -1 && data.lastReviewSession <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWritingAttempt(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'characterId', 'character', 'recognizedCharacter',
+          'isCorrect', 'isUnclear', 'structureFeedback', 'comment',
+          'suggestion', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'characterId', 'character', 'recognizedCharacter',
+          'isCorrect', 'isUnclear', 'structureFeedback', 'comment',
+          'suggestion', 'createdAt'
+        ])
+        && data.workspaceId is string && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.characterId is string && isValidId(data.characterId) && data.characterId.size() <= 128
+        && data.character is string && data.character.size() >= 1 && data.character.size() <= 20
+        && data.recognizedCharacter is string && data.recognizedCharacter.size() >= 1 && data.recognizedCharacter.size() <= 40
+        && data.isCorrect is bool
+        && data.isUnclear is bool
+        && data.structureFeedback is string && data.structureFeedback.size() >= 1 && data.structureFeedback.size() <= 300
+        && data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 600
+        && data.suggestion is string && data.suggestion.size() >= 1 && data.suggestion.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    // --- Public Shared Workspace Rules ---
+    match /workspaces/{workspaceId} {
+      allow get: if isDefaultWorkspace(workspaceId) && isValidId(workspaceId);
+      allow list: if false;
+
+      allow create: if isDefaultWorkspace(workspaceId)
+        && isValidId(workspaceId)
+        && isValidSharedWorkspace(incoming(), workspaceId)
+        && incoming().reviewSessionCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isDefaultWorkspace(workspaceId)
+        && isValidId(workspaceId)
+        && isValidSharedWorkspace(incoming(), workspaceId)
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['reviewSessionCount', 'updatedAt'])
+            && incoming().reviewSessionCount == existing().reviewSessionCount + 1
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['showPinyinDefault', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      match /characters/{characterId} {
+        allow get: if isDefaultWorkspace(workspaceId) && isValidId(workspaceId) && isValidId(characterId);
+        allow list: if isDefaultWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+
+        allow create: if isDefaultWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(characterId)
+          && isValidHanziCharacter(incoming(), workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExists(workspaceId);
+
+        allow update: if isDefaultWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(characterId)
+          && isValidHanziCharacter(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().character == existing().character
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'pinyin', 'meaning', 'radical', 'structure',
+              'componentExplanation', 'mnemonic', 'examples', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['mastered', 'updatedAt']) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['lastReviewSession', 'updatedAt'])
+              && incoming().lastReviewSession >= existing().lastReviewSession
+            )
+          );
+
+        allow delete: if isDefaultWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(characterId);
+      }
+
+      match /writingHistory/{attemptId} {
+        allow get: if isDefaultWorkspace(workspaceId) && isValidId(workspaceId) && isValidId(attemptId);
+        allow list: if isDefaultWorkspace(workspaceId) && resource.data.workspaceId == workspaceId;
+
+        allow create: if isDefaultWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(attemptId)
+          && isValidWritingAttempt(incoming(), workspaceId)
+          && incoming().createdAt == request.time
+          && workspaceExists(workspaceId);
+
+        allow update: if false;
+
+        allow delete: if isDefaultWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(attemptId);
+      }
+    }
+  }
+}

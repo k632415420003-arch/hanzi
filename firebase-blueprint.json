@@ -1,0 +1,232 @@
+{
+  "entities": {
+    "SharedWorkspace": {
+      "title": "SharedWorkspace",
+      "description": "Stores shared persistent preferences and the global 20-session review counter.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Identifier of the workspace (default).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewSessionCount": {
+          "type": "integer",
+          "description": "Monotonically increasing global review session counter."
+        },
+        "showPinyinDefault": {
+          "type": "boolean",
+          "description": "Preference for showing Pinyin by default in Smart Review (defaults to false)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was last updated."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "reviewSessionCount",
+        "showPinyinDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HanziCharacter": {
+      "title": "HanziCharacter",
+      "description": "A Simplified Chinese character or compound word card stored in the shared vocabulary collection.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Parent workspace identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "character": {
+          "type": "string",
+          "description": "Simplified Chinese character or compound word/phrase.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "pinyin": {
+          "type": "string",
+          "description": "Hanyu Pinyin with tone marks.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "meaning": {
+          "type": "string",
+          "description": "Vietnamese meaning of the card.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "radical": {
+          "type": "string",
+          "description": "Optional Chinese radical (部首) note.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "structure": {
+          "type": "string",
+          "description": "Optional character structure description.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "componentExplanation": {
+          "type": "string",
+          "description": "Optional explanation of components or constituent characters.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "mnemonic": {
+          "type": "string",
+          "description": "Optional personal mnemonic note.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "examples": {
+          "type": "array",
+          "description": "Optional vocabulary examples (word, pinyin, meaning)."
+        },
+        "mastered": {
+          "type": "boolean",
+          "description": "Whether the learner marked this card as mastered."
+        },
+        "lastReviewSession": {
+          "type": "integer",
+          "description": "Global session number N when this card last appeared in Smart Review (-1 if never reviewed)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the card was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the card was last updated."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "character",
+        "pinyin",
+        "meaning",
+        "radical",
+        "structure",
+        "componentExplanation",
+        "mnemonic",
+        "examples",
+        "mastered",
+        "lastReviewSession",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WritingAttempt": {
+      "title": "WritingAttempt",
+      "description": "Record of a handwriting evaluation attempt.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "Parent workspace identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "characterId": {
+          "type": "string",
+          "description": "Document ID of the target HanziCharacter.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "character": {
+          "type": "string",
+          "description": "Target Simplified Chinese character or compound word.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "recognizedCharacter": {
+          "type": "string",
+          "description": "Character(s) recognized by Gemini or status text.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isCorrect": {
+          "type": "boolean",
+          "description": "Whether the recognized handwriting matches the target."
+        },
+        "isUnclear": {
+          "type": "boolean",
+          "description": "Whether the handwriting image was unclear and needs rewriting."
+        },
+        "structureFeedback": {
+          "type": "string",
+          "description": "Brief structure assessment in Vietnamese.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "comment": {
+          "type": "string",
+          "description": "Detailed visual comment in Vietnamese.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "suggestion": {
+          "type": "string",
+          "description": "Actionable writing suggestion in Vietnamese.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the writing practice check."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "characterId",
+        "character",
+        "recognizedCharacter",
+        "isCorrect",
+        "isUnclear",
+        "structureFeedback",
+        "comment",
+        "suggestion",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": {
+        "$ref": "#/entities/SharedWorkspace"
+      },
+      "description": "Shared public workspace containing review session counter and preferences."
+    },
+    "/workspaces/{workspaceId}/characters/{characterId}": {
+      "schema": {
+        "$ref": "#/entities/HanziCharacter"
+      },
+      "description": "Shared Simplified Chinese character and compound word collection."
+    },
+    "/workspaces/{workspaceId}/writingHistory/{attemptId}": {
+      "schema": {
+        "$ref": "#/entities/WritingAttempt"
+      },
+      "description": "Handwriting practice evaluation history."
+    }
+  }
+}
